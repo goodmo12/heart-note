@@ -1,0 +1,57 @@
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: #faf7f2; color: #2b2622;
+  font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-size: 17px; line-height: 1.6;
+}
+main { max-width: 520px; margin: 0 auto; padding: 12px 16px 48px; }
+h1 { font-size: 22px; line-height: 1.35; margin: 12px 0 18px; }
+h2 { font-size: 16px; margin: 0 0 6px; color: #8a4b1f; }
+.topbar { display: flex; justify-content: space-between; align-items: center; min-height: 48px; }
+.back-spacer { width: 1px; }
+.back { background: none; border: 0; font-size: 17px; color: #5a4a3c; min-height: 48px; padding: 0 12px 0 0; }
+.step { font-size: 14px; color: #7a6a5a; background: #efe7da; border-radius: 999px; padding: 2px 12px; }
+.cards { display: grid; gap: 12px; }
+.card {
+  display: flex; flex-direction: column; align-items: flex-start; text-align: left;
+  min-height: 72px; padding: 14px 18px; border: 2px solid #e3d8c6; border-radius: 16px;
+  background: #fff; font: inherit; color: inherit;
+}
+.card:active { background: #f3eadb; }
+.card-label { font-size: 19px; font-weight: 700; }
+.card-desc { font-size: 14px; color: #7a6a5a; }
+label { display: block; font-weight: 700; margin: 14px 0 6px; }
+textarea, input[type=text] {
+  width: 100%; font: inherit; font-size: 17px; padding: 12px; border: 2px solid #d9ccb8;
+  border-radius: 12px; background: #fff; color: inherit;
+}
+textarea { resize: vertical; min-height: 130px; }
+textarea:focus, input:focus { outline: 3px solid #f0b27a; border-color: #c97b3d; }
+.counter { text-align: right; font-size: 14px; color: #7a6a5a; }
+.hint { font-size: 14px; color: #7a6a5a; margin: 4px 0 0; }
+.err { color: #b3261e; font-size: 15px; min-height: 0; margin-top: 4px; }
+button.primary, button.secondary, button.copy {
+  min-height: 52px; border-radius: 14px; font: inherit; font-weight: 700; font-size: 17px; border: 0;
+}
+button.primary { width: 100%; margin-top: 22px; background: #c97b3d; color: #fff; }
+button.secondary { flex: 1; background: #efe7da; color: #3b3126; }
+button.copy { padding: 0 24px; background: #3b3126; color: #fff; }
+.banner { background: #fff3cd; border: 2px solid #e6c453; border-radius: 12px; padding: 10px 14px; font-size: 15px; margin-bottom: 14px; }
+.draft { background: #fff; border: 2px solid #e3d8c6; border-radius: 16px; padding: 14px 16px; margin-bottom: 14px; }
+.draft-text { margin: 0 0 12px; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; user-select: text; }
+.copy-row { display: flex; align-items: center; gap: 12px; }
+.copy-note { font-size: 14px; color: #2e7d32; }
+.actions { display: flex; gap: 12px; margin-top: 8px; }
+/* 앱이 그려지기 전의 안내: 3초 안에 앱이 뜨면 render()가 지워서 보이지 않고, 자바스크립트가 안 도는 브라우저에서만 3초 뒤 나타난다(CSS만 사용). */
+.boot-fallback { padding: 16px; opacity: 0; animation: boot-show 0s 3s forwards; }
+@keyframes boot-show { to { opacity: 1; } }
+.noscript-note { padding: 16px; }
+.caption { font-size: 12px; color: #7a6a5a; margin: 0 0 12px; }
+.privacy { margin-top: 28px; font-size: 12px; font-weight: 400; color: #7a6a5a; }
+.privacy a { color: inherit; }
+.card.selected { border-color: #c97b3d; background: #fdf1e3; }
+.custom { margin-top: 16px; }
+.tones { display: grid; gap: 10px; }
+.tone-btn { min-height: 52px; padding: 8px 14px; text-align: left; font: inherit; border: 2px solid #e3d8c6; border-radius: 14px; background: #fff; color: inherit; }
+.tone-btn.selected { border-color: #c97b3d; background: #fdf1e3; font-weight: 700; }
