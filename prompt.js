@@ -1,7 +1,7 @@
-import config from "./data/config.js?v=2026-12-09e";
-import promptData from "./data/prompt.js?v=2026-12-09e";
-import { material, hasLetter } from "./clean.js?v=2026-12-09e";
-import { relationsFor, validateCustom } from "./validate.js?v=2026-12-09e";
+import config from "./data/config.js?v=2026-12-13a";
+import promptData from "./data/prompt.js?v=2026-12-13a";
+import { material, hasLetter } from "./clean.js?v=2026-12-13a";
+import { relationsFor, validateCustom } from "./validate.js?v=2026-12-13a";
 
 // 입력을 정리하고 검증한다(buildPrompt와 templateVars가 같이 쓴다). 사용자 글은 한 줄로 정리되고 구분 기호(<<< >>>)가 빠진다.
 // relation === "custom"이면 customRelation(글)과 customTone(말투 4종 중 하나)을 쓴다.

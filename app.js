@@ -1,11 +1,11 @@
-import config from "./data/config.js?v=2026-12-09e";
-import { buildPrompt } from "./prompt.js?v=2026-12-09e";
-import { parseDrafts } from "./parse.js?v=2026-12-09e";
-import { validateInput, validateCustom, relationsFor, fmt, len } from "./validate.js?v=2026-12-09e";
-import { material } from "./clean.js?v=2026-12-09e";
-import { classifyError, retryable, canRerun, errorMessage } from "./errors.js?v=2026-12-09e";
-import { pickHint, pickFooter } from "./hint.js?v=2026-12-09e";
-import * as realProvider from "./ai-provider.js?v=2026-12-09e";
+import config from "./data/config.js?v=2026-12-13a";
+import { buildPrompt } from "./prompt.js?v=2026-12-13a";
+import { parseDrafts } from "./parse.js?v=2026-12-13a";
+import { validateInput, validateCustom, relationsFor, fmt, len, hasPhone, stripPhone } from "./validate.js?v=2026-12-13a";
+import { material } from "./clean.js?v=2026-12-13a";
+import { classifyError, retryable, canRerun, errorMessage } from "./errors.js?v=2026-12-13a";
+import { pickHint, pickFooter } from "./hint.js?v=2026-12-13a";
+import * as realProvider from "./ai-provider.js?v=2026-12-13a";
 
 // 제공자 선택. 계약 = generate(prompt, input, { signal }), isFake(가짜일 때만 true), isSupported().
 // 실패는 `kind` 속성이 있는 Error로 던진다(errors.js의 KINDS).
@@ -16,7 +16,7 @@ async function chooseProvider() {
   if (globalThis.__heartNoteProvider) return globalThis.__heartNoteProvider;
   if (onLocalHost && new URLSearchParams(location.search).has("fake")) {
     try {
-      return await import("./fake-provider.js?v=2026-12-09e"); // 배포본에는 이 파일이 없다(localhost 전용)
+      return await import("./fake-provider.js?v=2026-12-13a"); // 배포본에는 이 파일이 없다(localhost 전용)
     } catch {
       return { isFake: false, isSupported: () => false, generate: async () => { throw new Error("unsupported"); } };
     }
@@ -26,9 +26,11 @@ async function chooseProvider() {
 const P = await chooseProvider();
 
 // 측정(GoatCounter, secondbranch.kr에서만 전송): 동적 import라 차단돼도 앱은 그대로 동작한다. 이벤트는 이름만 보내고 사용자 글은 절대 보내지 않는다.
+// 이벤트는 종류 이름만(예: heart-note-fail-quota). 측정 파일이 아직 안 열렸으면 잠깐 줄을 세웠다가 열리면 보낸다.
 let counter = null;
-import("./visit-count.js?v=2026-12-09e").then((m) => { counter = m; m.trackPageview(); }).catch(() => {});
-const countEvent = (key) => { try { if (counter) counter.trackEvent(counter.EVENTS[key]); } catch { /* 측정 실패는 무시 */ } };
+const queued = [];
+const countEvent = (key) => { try { if (counter) counter.trackEvent(counter.EVENTS[key]); else queued.push(key); } catch { /* 측정 실패는 무시 */ } };
+import("./visit-count.js?v=2026-12-13a").then((m) => { counter = m; m.trackPageview(); queued.splice(0).forEach(countEvent); }).catch(() => {});
 
 const S = config.strings;
 const C = config.custom;
@@ -39,6 +41,14 @@ const state = {
   step: 1, situation: null, relation: null, customRelation: "", customTone: "",
   story: "", name: "", drafts: null, error: "", req: 0, abort: null,
 };
+
+// 화면 제목(h1): 화면을 넘기면 초점을 여기로 옮긴다(키보드·화면 읽기 프로그램이 새 화면을 알게). 마지막으로 만든 제목을 기억해 둔다.
+let titleEl = null;
+function title(text) {
+  titleEl = h("h1", { tabindex: "-1" }, text);
+  return titleEl;
+}
+function focusTitle() { try { titleEl?.focus({ preventScroll: true }); } catch { /* 초점 실패는 무시 */ } }
 
 // 모든 사용자 글은 textContent로만 넣는다.
 function h(tag, attrs = {}, ...kids) {
@@ -59,6 +69,7 @@ function go(step) {
   (state.step === step ? history.replaceState : history.pushState).call(history, { step }, "");
   state.step = step;
   render();
+  focusTitle();
   window.scrollTo(0, 0);
 }
 
@@ -69,6 +80,7 @@ window.addEventListener("popstate", (e) => {
   state.req++;
   state.step = e.state?.step ?? 1;
   render();
+  focusTitle();
   window.scrollTo(0, 0);
 });
 
@@ -93,18 +105,24 @@ function choiceCard(label, desc, onPick) {
 }
 
 function stepSituation() {
+  // 옛 브라우저(실제 제공자가 못 도는 곳)는 다 적은 뒤가 아니라 첫 화면에서 알리고, 카드를 눌러도 못 가게 한다.
+  const unsupported = !P.isSupported();
+  if (unsupported && !state.unsupportedCounted) { state.unsupportedCounted = true; countEvent("fail-unsupported"); }
   const list = h("div", { class: "cards" });
   for (const s of config.situations) {
-    list.append(choiceCard(s.label, s.desc, () => {
+    const card = choiceCard(s.label, s.desc, () => {
       state.situation = s.id;
       state.drafts = null; state.error = ""; // 옛 초안이 새 상황 아래 보이지 않게
       // 이전에 고른 관계가 이 상황에서 못 쓰는 것이면 비운다.
       // 직접 입력은 모든 상황에서 쓸 수 있으니 입력을 그대로 둔다.
       if (state.relation !== C.id && !relationsFor(s.id).some((r) => r.id === state.relation)) state.relation = null;
       go(2);
-    }));
+    });
+    if (unsupported) card.disabled = true;
+    list.append(card);
   }
-  return [banner(), h("h1", {}, S.step1Title), list];
+  const notice = unsupported ? h("div", { class: "err", role: "alert" }, errorMessage("unsupported")) : null;
+  return [banner(), h("p", { class: "lead" }, S.lead), notice, title(S.step1Title), list];
 }
 
 function stepRelation() {
@@ -122,7 +140,7 @@ function stepRelation() {
   customCard.classList.toggle("selected", isCustom);
   customCard.setAttribute("aria-expanded", String(isCustom));
   list.append(customCard);
-  return [h("h1", {}, S.step2Title), list, ...(isCustom ? [customForm()] : [])];
+  return [title(S.step2Title), list, ...(isCustom ? [customForm()] : [])];
 }
 
 function customForm() {
@@ -196,9 +214,38 @@ function stepStory() {
     return v;
   };
   // 글을 고치면 옛 초안·오류를 지운다(다른 글로 만든 결과가 남지 않게).
-  const edited = () => { state.drafts = null; state.error = ""; refresh(); };
+  // 전화번호 확인 자리: 번호 꼴이 있으면 보내기 전에 여기에 묻는다. 묻는 동안 보내기 단추는 숨는다(강조 단추는 한 화면에 하나).
+  const askSlot = h("div", { class: "confirm-slot" });
+  const clearAsk = () => { askSlot.replaceChildren(); submit.hidden = false; };
+  const edited = () => { state.drafts = null; state.error = ""; clearAsk(); refresh(); };
   story.addEventListener("input", edited);
   name.addEventListener("input", edited);
+  const send = async () => {
+    busy = true;
+    submit.hidden = false;
+    submit.disabled = true;
+    submit.textContent = S.busy;
+    const ok = await makeDrafts();
+    if (!ok) { busy = false; submit.disabled = false; submit.textContent = S.makeBtn; }
+  };
+  const askPhone = () => {
+    const msg = h("p", { class: "confirm-msg", role: "alert", tabindex: "-1" }, S.phoneAsk);
+    const strip = h("button", { class: "primary", type: "button" }, S.phoneStrip);
+    const keep = h("button", { class: "secondary", type: "button" }, S.phoneKeep);
+    // 기본은 빼는 쪽이 아니라 묻기: 어느 쪽도 저절로 고르지 않는다. 빼기는 칸의 글을 번호 없는 글로 바꿔 보여 준 뒤 보낸다.
+    strip.addEventListener("click", async () => {
+      story.value = stripPhone(material(story.value));
+      name.value = stripPhone(material(name.value));
+      clearAsk();
+      const v = refresh();
+      if (!v.ok) { (v.errors.story ? story : name).focus(); return; } // 번호를 뺐더니 글이 모자라면 그 자리에서 알린다
+      await send();
+    });
+    keep.addEventListener("click", async () => { clearAsk(); await send(); });
+    submit.hidden = true;
+    askSlot.replaceChildren(msg, h("div", { class: "actions confirm-actions" }, strip, keep));
+    msg.focus();
+  };
 
   const form = h("form", { novalidate: "" },
     h("label", { for: "story" }, S.storyLabel),
@@ -207,6 +254,7 @@ function stepStory() {
     h("label", { for: "name" }, S.nameLabel),
     name, nameErr,
     h("p", { class: "hint" }, S.nameHint),
+    askSlot,
     submit,
   );
   form.addEventListener("submit", async (e) => {
@@ -215,21 +263,18 @@ function stepStory() {
     tried = true;
     const v = refresh();
     if (!v.ok) { (v.errors.story ? story : name).focus(); return; }
-    busy = true;
-    submit.disabled = true;
-    submit.textContent = S.busy;
-    const ok = await makeDrafts();
-    if (!ok) { busy = false; submit.disabled = false; submit.textContent = S.makeBtn; }
+    if (hasPhone(v.story) || hasPhone(v.name)) { askPhone(); return; }
+    await send();
   });
   queueMicrotask(refresh);
-  return [h("h1", {}, S.step3Title), form];
+  return [title(S.step3Title), form];
 }
 
 // 결과 화면으로 넘어가면 true, 그 사이 화면을 옮겨 응답을 버렸으면 false.
 // 한 번 요청해서 검사까지 마친다. 출력 검사 실패는 kind "bad-output" 오류로 바꿔 던진다.
 async function requestOnce(input, signal) {
   const parsed = parseDrafts(await P.generate(buildPrompt(input), input, { signal }), input);
-  if (!parsed.ok) throw Object.assign(new Error(parsed.reason), { kind: "bad-output" });
+  if (!parsed.ok) throw Object.assign(new Error(parsed.reason), { kind: parsed.refused ? "refused" : parsed.filtered ? "filtered" : "bad-output" });
   return parsed;
 }
 
@@ -267,6 +312,7 @@ async function makeDrafts() {
   state.error = kind;
   go(4);
   if (drafts) countEvent("made");
+  else if (kind && kind !== "aborted") countEvent("fail-" + kind); // 실패 신호: 종류 이름만(입력 글 없이). 운영자가 「made가 줄었다」보다 자세히 알게
   return true;
 }
 
@@ -288,7 +334,8 @@ async function copyText(text, textEl, btn) {
     const sel = window.getSelection();
     sel.removeAllRanges();
     sel.addRange(r);
-    msg = S.copyManual;
+    // 터치 기기는 길게 눌러 복사, 마우스·키보드 기기는 Ctrl+C.
+    msg = window.matchMedia?.("(pointer: coarse)")?.matches ? S.copyManual : S.copyManualPc;
   }
   const note = btn.parentElement.querySelector(".copy-note");
   note.textContent = msg;
@@ -307,14 +354,16 @@ function draftCard(label, text) {
 }
 
 function stepResult() {
-  const out = [h("h1", {}, state.drafts ? S.resultTitle : S.resultErrorTitle), banner()];
+  const out = [title(state.drafts ? S.resultTitle : S.resultErrorTitle), banner()];
   if (state.drafts) {
+    out.push(h("p", { class: "reason" }, S.reason)); // 왜 이 글인지(내가 준 재료가 들어갔다는 것) 한 줄
     out.push(draftCard(S.plainLabel, state.drafts.plain), draftCard(S.warmLabel, state.drafts.warm));
     out.push(h("p", { class: "caption" }, S.disclosure)); // 초안 바로 아래 작은 회색 글(실제·가짜 제공자 모두, 배너와 별개)
   } else {
     const msg = errorMessage(state.error);
     if (msg) out.push(h("div", { class: "err", role: "alert" }, msg));
-    if (canRerun(state.error)) {
+    // 이 페이지에서 reCAPTCHA가 막힌 채면 다시 만들어도 같은 오류가 바로 나올 뿐이라 단추를 뺀다(글이 다른 브라우저·휴대폰 데이터를 권한다).
+    if (canRerun(state.error) && !(state.error === "browser-blocked" && P.pageBlocked?.())) {
       const again = h("button", { class: "primary", type: "button" }, S.retry);
       again.addEventListener("click", async () => {
         again.disabled = true;

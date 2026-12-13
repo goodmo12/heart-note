@@ -8,9 +8,12 @@
 export const GOATCOUNTER_CODE = "secondbranch"; // 예: "mycode" -> https://mycode.goatcounter.com/count. 비어 있으면 no-op.
 export const COUNT_HOST = "secondbranch.kr"; // 이 호스트에서만 전송(로컬·미리보기 소음 차단)
 
+// 실패 신호: 실패한 종류 이름만(errors.js의 종류). 입력 글·오류 메시지는 싣지 않는다. aborted(사용자가 떠남)·model-mismatch는 센 필요가 없어 뺀다.
+const FAIL_KINDS = ["timeout", "offline", "quota", "denied", "blocked", "refused", "filtered", "unsupported", "config", "bad-output", "server", "unknown", "too-long", "browser-blocked"];
 export const EVENTS = Object.freeze({
   made: "heart-note-made", // 문구 초안이 화면에 나온 순간(성공)
   copy: "heart-note-copy", // 복사 버튼을 눌러 복사된 순간
+  ...Object.fromEntries(FAIL_KINDS.map((k) => [`fail-${k}`, `heart-note-fail-${k}`])), // 예: heart-note-fail-quota
 });
 const ALLOWED = new Set(Object.values(EVENTS));
 const CAMPAIGN_KEYS = ["utm_source", "utm_campaign"]; // GoatCounter 가 실제로 쓰는 두 개만

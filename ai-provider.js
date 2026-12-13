@@ -1,12 +1,13 @@
-import cfg from "./data/firebase-config.js?v=2026-12-09e";
-import { getModel, getTemplateModel, normalizeModelId } from "./firebase.js?v=2026-12-09e";
-import { templateVars } from "./prompt.js?v=2026-12-09e";
+import cfg from "./data/firebase-config.js?v=2026-12-13a";
+import { getModel, getTemplateModel, normalizeModelId, watchBlocked, isPageBlocked } from "./firebase.js?v=2026-12-13a";
+import { templateVars } from "./prompt.js?v=2026-12-13a";
 
 // 실제 제공자. 모듈을 불러올 때는 네트워크를 쓰지 않는다(Firebase는 generate 때 동적으로 불러온다).
 export const isFake = false;
+export const pageBlocked = isPageBlocked; // app.js: 이 페이지에서 막힌 채면 「다시 만들기」를 보이지 않는다
 
 // 판 표시: 시험 페이지(lab)가 화면에 보여 줘서, 브라우저가 옛 모듈을 캐시해 쓰는지 알아볼 수 있게 한다. 이 파일을 고치면 올린다.
-export const PROVIDER_REV = "2026-12-09e";
+export const PROVIDER_REV = "2026-12-13a";
 
 // 이 브라우저에서 쓸 수 있나: SDK가 AbortSignal.any를 조건 없이 쓴다.
 export function isSupported() {
@@ -37,6 +38,10 @@ export async function generate(prompt, input, { signal, onUsage, onModel, model:
     if (isLocal()) console.info("[heart-note] usageMetadata", response.usageMetadata); // 첫 호출의 토큰 수 측정용(로컬만)
     onUsage?.(response.usageMetadata); // 품질 시험 페이지(lab)가 토큰 수를 모으는 통로
     if (response.candidates?.[0]?.finishReason === "MAX_TOKENS") throw kindError("too-long", "출력이 잘렸습니다(MAX_TOKENS)");
+    // 내용 탓이 아닌 막힘(베낀 글 RECITATION, 언어 LANGUAGE)은 다시 만들면 될 수 있는 일반 실패로(「이런 내용으로는…」이 아니다).
+    if (["RECITATION", "LANGUAGE"].includes(response.candidates?.[0]?.finishReason)) throw kindError("bad-output", `만들기가 막혔습니다(${response.candidates[0].finishReason})`);
+    // 안전 필터로 막힘: SDK의 text()가 던지지 않아도 빈 글이 「깨진 응답」으로 새지 않게 여기서 막힘으로 분류한다.
+    if (response.promptFeedback?.blockReason || ["SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"].includes(response.candidates?.[0]?.finishReason)) throw kindError("blocked", "안전 필터로 막혔습니다");
     return response.text(); // 차단이면 여기서 SDK가 던진다(response-error)
   };
   const run = async () => {
@@ -54,6 +59,7 @@ export async function generate(prompt, input, { signal, onUsage, onModel, model:
     return finish(result.response);
   };
   let timer;
+  const watch = watchBlocked();
   const deadline = new Promise((_, reject) => {
     timer = setTimeout(() => {
       own.abort();
@@ -61,8 +67,9 @@ export async function generate(prompt, input, { signal, onUsage, onModel, model:
     }, cfg.timeoutMs + cfg.deadlineExtraMs);
   });
   try {
-    return await Promise.race([run(), deadline]);
+    return await Promise.race([run(), deadline, watch.promise]); // watch: reCAPTCHA가 막히면 마감까지 기다리지 않고 바로 browser-blocked
   } finally {
     clearTimeout(timer);
+    watch.stop();
   }
 }

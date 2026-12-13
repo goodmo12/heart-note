@@ -1,6 +1,6 @@
 // 완성된 프롬프트 문구. 실제 모델(gemini-3.1-flash-lite) 연결 때 그대로 쓴다.
 // 판 표시: 시험 페이지(lab)가 화면에 보여 줘서 어떤 프롬프트로 돌렸는지 알아볼 수 있게 한다. 문구를 고치면 올린다.
-export const PROMPT_REV = "2026-12-09e";
+export const PROMPT_REV = "2026-12-13a";
 export default {
   system: [
     "너는 사용자가 누군가에게 보낼 짧은 마음 전하기 글(생일·결혼 축하, 롤링페이퍼 등)을 다듬어 주는 도우미다.",
